@@ -53,19 +53,14 @@ def convert_to_coreml(wrapped_model: BaseWrapper, output_path: str, example_inpu
         
     traced_model = torch.jit.trace(wrapped_model, example_input)
     
-    # variable_shape = ct.TensorType(
-    #     name="waveform",
-    #     shape=(1, ct.RangeDim(1, sample_rate * max_duration_minutes * 60))
-    # )
-    static_shape = ct.TensorType(
+    variable_shape = ct.TensorType(
         name="waveform",
-        shape=(1, sample_rate * max_duration_sec),
-
+        shape=(1, ct.RangeDim(1, sample_rate * max_duration_sec))
     )
     
     coreml_model = ct.convert(
         traced_model,
-        inputs=[static_shape],
+        inputs=[variable_shape],
         compute_units=ct.ComputeUnit.ALL
     )
     

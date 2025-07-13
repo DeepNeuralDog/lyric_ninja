@@ -1,26 +1,21 @@
-import torch
-import torchaudio
 import re
 import os
+import gc
+import torch
 import shutil
 import traceback
-import gc
-from dataclasses import dataclass
-from mutagen.id3 import ID3, USLT, Encoding
+import torchaudio
+import numpy as np
+from time import time
+from rich import print
+from numba import njit
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4
-from rich import print
 from demucs.api import Separator
-from time import time
-import numpy as np
-import coremltools as ct
-import librosa
-from numba import njit
-from ..converter.coreml_converter import Wav2Vec2Wrapper, convert_to_coreml
-from ..vocal_enhancer.enhancer import enhance
-from pathlib import Path
-from typing import List, Dict, Optional, Any, Tuple, Union
+from dataclasses import dataclass
 from scipy.special import log_softmax
+from mutagen.id3 import ID3, USLT, Encoding
+from typing import List, Dict, Optional, Any, Tuple, Union
 from torchaudio.pipelines._wav2vec2.impl import Wav2Vec2Bundle
 
 
@@ -169,24 +164,25 @@ class LyricAligner:
         sep_model_name: Optional[str] = None,
         generation_path: str = "generation",
     ) -> None:
-        self.device: str
+        self.demucs_device: str
+        self.asr_device: str
         self.use_coreml: bool = False
-        self.coreml_model_path: str = "models/wav2_vec2.mlpackage"
-        self.model: Union[ct.models.CompiledMLModel, Wav2Vec2Bundle, ct.models.MLModel]
+        self.asr_model:Wav2Vec2Bundle = None
+        self.bundle = torchaudio.pipelines.WAV2VEC2_ASR_BASE_960H
 
         if torch.backends.mps.is_available():
-            self.device = "mps"
-            if not os.path.exists(self.coreml_model_path):
-                print("CoreML model not found, converting...")
-                convert_to_coreml(Wav2Vec2Wrapper(), self.coreml_model_path)
-            self.model = ct.models.MLModel(self.coreml_model_path)
-            self.use_coreml = True
+            self.demucs_device = "mps"
+            self.asr_device = "cpu"
+        elif torch.cuda.is_available():
+            self.demucs_device = "cuda"
+            self.asr_device = "cuda"
         else:
-            self.device = "cuda" if torch.cuda.is_available() else "cpu"
-            bundle = torchaudio.pipelines.WAV2VEC2_ASR_BASE_960H
-            self.model = bundle.get_model().to(self.device)
+            self.demucs_device = "cpu"
+            self.asr_device = "cpu"
 
-        self.bundle = torchaudio.pipelines.WAV2VEC2_ASR_BASE_960H
+        self.asr_model = self.bundle.get_model().to(self.asr_device)
+
+        
         self.labels: List[str] = self.bundle.get_labels()
         self.dictionary: Dict[str, int] = {c: i for i, c in enumerate(self.labels)}
         self.blank_id: int = self.dictionary.get("|", 0)
@@ -199,11 +195,12 @@ class LyricAligner:
         self.sep_model_name = sep_model_name
 
     def _clear_memory(self):
-        """Aggressively clear memory."""
-        if self.device == "mps":
+
+        if self.demucs_device == "mps" or self.asr_device == "mps":
             torch.mps.empty_cache()
-        elif self.device == "cuda":
+        elif self.demucs_device == "cuda" or self.asr_device == "cuda":
             torch.cuda.empty_cache()
+
         gc.collect()
 
     @timer
@@ -214,33 +211,19 @@ class LyricAligner:
         original_len = waveform.shape[-1]
         target_sr = self.bundle.sample_rate
 
-        if self.use_coreml:
-            # CoreML requires a NumPy array
-            if isinstance(waveform, torch.Tensor):
-                waveform = waveform.cpu().numpy()
-            if waveform.ndim == 2 and waveform.shape[0] == 2:
-                waveform = waveform.mean(axis=0, keepdims=True)
-            if sr != target_sr:
-                waveform = librosa.resample(waveform, orig_sr=sr, target_sr=target_sr)
+        if isinstance(waveform, np.ndarray):
+            waveform = torch.from_numpy(waveform)
+        if waveform.ndim == 2 and waveform.shape[0] == 2:
+            waveform = waveform.mean(dim=0, keepdim=True)
+        if sr != target_sr:
+            resampler = torchaudio.transforms.Resample(sr, target_sr)
+            waveform = resampler(waveform)
 
-            input_dict = {"waveform": waveform.astype(np.float32)}
-            emissions = self.model.predict(input_dict)["var_846"]
-        else:
-            # PyTorch model handles tensors efficiently
-            if isinstance(waveform, np.ndarray):
-                waveform = torch.from_numpy(waveform)
-            if waveform.ndim == 2 and waveform.shape[0] == 2:
-                waveform = waveform.mean(dim=0, keepdim=True)
-            if sr != target_sr:
-                resampler = torchaudio.transforms.Resample(sr, target_sr)
-                waveform = resampler(waveform)
+        waveform = waveform.to(self.asr_device)
+        with torch.no_grad():
+            emissions_tensor, _ = self.asr_model(waveform)
+        emissions = emissions_tensor.cpu().numpy()
 
-            waveform = waveform.to(self.device)
-            with torch.no_grad():
-                emissions_tensor, _ = self.model(waveform)
-            emissions = emissions_tensor.cpu().numpy()
-
-        # Calculate ratio based on original waveform length before resampling
         ratio = original_len / emissions.shape[1]
         return emissions, ratio
 
@@ -383,10 +366,9 @@ class LyricAligner:
                 return None
             transcript = f"|{transcript}|"
 
-            # STAGE 1: Vocal Separation
             print("Initializing vocal separator model...")
             separator = Separator(model=self.sep_model_name)
-            separator.update_parameter(device=self.device)
+            separator.update_parameter(device=self.demucs_device)
 
             waveform, sr = torchaudio.load(audio_file)
             if sr != separator.samplerate:
@@ -397,11 +379,10 @@ class LyricAligner:
             if waveform.shape[0] == 1:
                 waveform = torch.cat([waveform, waveform], dim=0)
 
-            waveform = waveform.to(self.device)
+            waveform = waveform.to(self.demucs_device)
             _, separated = separator.separate_tensor(waveform)
             vocals_waveform = separated["vocals"].cpu()
 
-            # STAGE 2: Cleanup before alignment
             print("Releasing vocal separator model and original waveform from memory.")
             del separator
             separator = None
@@ -411,7 +392,6 @@ class LyricAligner:
             self._clear_memory()
             print("Memory cleared. Proceeding to alignment.")
 
-            # STAGE 3: Alignment
             timed_words = self.get_timed_words(vocals_waveform, transcript, sr)
 
             if not timed_words:
@@ -464,7 +444,6 @@ class LyricAligner:
             traceback.print_exc()
             return None
         finally:
-            # Mission-critical cleanup: ensure all large objects are purged.
             print("Executing final cleanup.")
             del separator
             del waveform

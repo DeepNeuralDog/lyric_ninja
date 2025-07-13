@@ -5,7 +5,7 @@ A Python library for automatic lyric-to-audio alignment using machine learning. 
 This project leverages powerful models for high-quality results:
 - **Vocal Separation**: Uses `Demucs` to isolate vocals from the audio track, improving alignment accuracy.
 - **Speech Recognition**: Employs `WAV2VEC2_ASR_BASE_960H` for generating character-level timestamps from the vocal track.
-- **Apple Silicon Support**: Automatically converts and utilizes a Core ML version of the Wav2Vec2 model for significantly faster performance on MPS devices.
+- **Hardware Acceleration**: Automatically uses the best available device (CUDA, MPS, or CPU) for processing.
 
 ## Installation
 
@@ -48,13 +48,14 @@ The CLI is the simplest way to process a single song.
 
 **Example:**
 ```sh
-lyric-ninja "data/songs/The Scientist.mp3" "data/raw_lyrics/Papercut.txt" \
-  --output_dir "output" \
+lyric-ninja "data/songs/Papercut.mp3" "data/raw_lyrics/Papercut.txt" \
+  --output_dir "generation" \
   --create_lrc \
   --embed_lyrics \
   --artist "Linkin Park" \
   --title "Papercut" \
-  --album "forgot"
+  --album "Hybrid Theory" \
+  --sep_model "htdemucs"
 ```
 
 ### As a Python Library
@@ -64,20 +65,23 @@ For more control, you can use Lyric Ninja directly in your Python code.
 **Example:**
 This script processes a single song and generates a synchronized `.lrc` file.
 
-````python
-from lyric_ninja import LyricAligner
+```python
+from lyric_ninja.lyric_aligner.aligner import LyricAligner
 
 # 1. Initialize the aligner
-aligner = LyricAligner()
+aligner = LyricAligner(
+    sep_model_name="htdemucs",
+    generation_path="generation"
+)
 
 # 2. Define file paths and metadata
-audio_file = "data/songs/The Scientist.mp3"
-lyric_file = "data/raw_lyrics/The Scientist.txt"
-audio_name = "The Scientist"
+audio_file = "data/songs/Papercut.mp3"
+lyric_file = "data/raw_lyrics/Papercut.txt"
+audio_name = "Papercut"
 metadata = {
     "artist": "Linkin Park",
     "title": "Papercut",
-    "album": "forgot"
+    "album": "Hybrid Theory"
 }
 
 # 3. Process the song
@@ -92,5 +96,9 @@ aligner.process_song(
     embed_lyrics=True,    # Embed lyrics into the audio file
 )
 
-print(f"✅ Successfully processed {audio_file}")
-````
+print(f"✅ Successfully processed {audio_name}")
+```
+
+## Batch Processing
+
+For processing multiple songs at once, you can create a script similar to the `main.py` example included in the repository.

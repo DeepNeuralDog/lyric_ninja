@@ -3,7 +3,7 @@ import os
 import sys
 import traceback
 from time import time
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 
 from .lyric_aligner.aligner import LyricAligner
 
@@ -11,12 +11,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Align lyrics with audio files using machine learning")
     parser.add_argument("audio_file", type=str, help="Path to the audio file")
     parser.add_argument("lyric_file", type=str, help="Path to the lyrics text file")
-    parser.add_argument("--chunk_duration", type=int, default=120, help="chunk duration(seconds) for wav2vec2")
-    parser.add_argument("--segment_size", type=int, default=1024, help="Segment size for processing")
-    parser.add_argument("--output_dir", type=str, default="output", help="Output directory for generated files (default: output)")
+    parser.add_argument("--output_dir", type=str, default="generation", help="Output directory for generated files (default: generation)")
     parser.add_argument("--artist", type=str, default="Unknown Artist", help="Artist name for metadata")
     parser.add_argument("--title", type=str, help="Song title for metadata (default: derived from filename)")
     parser.add_argument("--album", type=str, default="Unknown Album", help="Album name for metadata")
+    parser.add_argument("--sep_model", type=str, default="htdemucs", help="Separator model name (default: htdemucs)")
     parser.add_argument("--create_lrc", action="store_true", help="Create LRC format lyrics file")
     parser.add_argument("--embed_lyrics", action="store_true", help="Embed lyrics into the audio file metadata")
     
@@ -44,20 +43,10 @@ def main() -> None:
         "album": args.album
     }
     
-    mdx_params: Dict[str, Any] = {
-        "hop_length": 1024,
-        "segment_size": args.segment_size,
-        "overlap": 0.25,
-        "batch_size": 1,
-        "enable_denoise": True
-    }
-    
     try:
         aligner = LyricAligner(
-            sep_model_filename='UVR-MDX-NET-Inst_full_292.onnx',
-            mdx_params=mdx_params,
+            sep_model_name=args.sep_model,
             generation_path=args.output_dir,
-            chunk_duration=args.chunk_duration,
         )
     except Exception as e:
         print(f"Error initializing aligner: {e}", file=sys.stderr)

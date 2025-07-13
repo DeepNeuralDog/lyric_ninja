@@ -5,8 +5,8 @@ from time import time
 from typing import Dict, Any, List
 
 
+# from lyric_ninja.lyric_aligner.aligner import LyricAligner
 from lyric_ninja.lyric_aligner.aligner import LyricAligner
-# from lyric_ninja.lyric_aligner.aligner_new import LyricAligner
 # from lyric_ninja.lyric_aligner.aligner_new_new import LyricAligner
 # from lyric_ninja.lyric_aligner.aligner_new_new_new_new import LyricAligner
 
