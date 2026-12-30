@@ -12,6 +12,9 @@ wheels/
 generation/
 output/
 models/
+graphify-out/
+.pytest_cache/
+.ruff_cache/
 *.onnx
 *.pt
 *.pth

@@ -1,104 +1,148 @@
 # Lyric Ninja
 
-A Python library for automatic lyric-to-audio alignment using machine learning. It can process audio files, separate vocals, and align them with provided lyric text to generate synchronized lyric files (`.lrc`) and embed them directly into the audio's metadata.
+Automatic lyric-to-audio alignment using machine learning.
 
-This project leverages powerful models for high-quality results:
-- **Vocal Separation**: Uses `Demucs` to isolate vocals from the audio track, improving alignment accuracy.
-- **Speech Recognition**: Employs `WAV2VEC2_ASR_BASE_960H` for generating character-level timestamps from the vocal track.
-- **Hardware Acceleration**: Automatically uses the best available device (CUDA, MPS, or CPU) for processing.
+Give it a song and lyrics, get back perfectly synchronized `.lrc` files.
+
+## How It Works
+
+```
+Audio + Lyrics → Vocal Separation → Speech Recognition → Alignment → Synced Lyrics
+```
+
+1. **Demucs** separates vocals from the music
+2. **Wav2Vec2** converts vocals to character probabilities  
+3. **Dynamic programming** aligns lyrics to the audio
+4. Output as `.lrc` file or embedded in audio metadata
 
 ## Installation
 
-### From GitHub (Recommended)
-
-You can install the latest version directly from the GitHub repository using `pip`. This is the easiest way to get started. It is recommended to use Python 3.10.
-
-```sh
+```bash
 pip install git+https://github.com/DeepNeuralDog/lyric_ninja.git
 ```
 
-### For Development
-
-If you want to contribute to the project, clone the repository and install it in editable mode.
-
-1.  **Clone the repository:**
-    ```sh
-    git clone https://github.com/DeeepNeuralDog/lyric_ninja.git
-    cd lyric_ninja
-    ```
-
-2.  **Set up a virtual environment:**
-    ```sh
-    python3.10 -m venv .venv
-    source .venv/bin/activate
-    ```
-
-3.  **Install in editable mode:**
-    ```sh
-    pip install -e .
-    ```
-
-## Usage
-
-You can use Lyric Ninja either as a command-line tool or as a Python library.
-
-### Command-Line Interface (CLI)
-
-The CLI is the simplest way to process a single song.
-
-**Example:**
-```sh
-lyric-ninja "data/songs/Papercut.mp3" "data/raw_lyrics/Papercut.txt" \
-  --output_dir "generation" \
-  --create_lrc \
-  --embed_lyrics \
-  --artist "Linkin Park" \
-  --title "Papercut" \
-  --album "Hybrid Theory" \
-  --sep_model "htdemucs"
+Or with uv:
+```bash
+uv add git+https://github.com/DeepNeuralDog/lyric_ninja.git
 ```
 
-### As a Python Library
+**Requires:** Python 3.10+
 
-For more control, you can use Lyric Ninja directly in your Python code.
+## Quick Start
 
-**Example:**
-This script processes a single song and generates a synchronized `.lrc` file.
+### Command Line
+
+```bash
+# Create an LRC file
+lyric-ninja song.mp3 lyrics.txt --create_lrc
+
+# Create LRC and embed in audio
+lyric-ninja song.mp3 lyrics.txt --create_lrc --embed_lyrics
+
+# With metadata
+lyric-ninja song.mp3 lyrics.txt --create_lrc \
+    --artist "Artist Name" \
+    --title "Song Title" \
+    --album "Album Name"
+```
+
+### Python
 
 ```python
-from lyric_ninja.lyric_aligner.aligner import LyricAligner
+from lyric_ninja import LyricAligner
 
-# 1. Initialize the aligner
-aligner = LyricAligner(
-    sep_model_name="htdemucs",
-    generation_path="generation"
+aligner = LyricAligner()
+
+result = aligner.process_song(
+    audio_path="song.mp3",
+    lyrics_path="lyrics.txt",
+    create_lrc=True,
 )
 
-# 2. Define file paths and metadata
-audio_file = "data/songs/Papercut.mp3"
-lyric_file = "data/raw_lyrics/Papercut.txt"
-audio_name = "Papercut"
-metadata = {
-    "artist": "Linkin Park",
-    "title": "Papercut",
-    "album": "Hybrid Theory"
-}
-
-# 3. Process the song
-print(f"Processing: {audio_name}")
-
-aligner.process_song(
-    audio_file=audio_file,
-    lyric_file=lyric_file,
-    metadata=metadata,
-    audio_name=audio_name,
-    create_lrc=True,      # Create a .lrc file
-    embed_lyrics=True,    # Embed lyrics into the audio file
-)
-
-print(f"✅ Successfully processed {audio_name}")
+print(result["lrc_file"])  # output/lrc/song.lrc
 ```
 
-## Batch Processing
+## CLI Options
 
-For processing multiple songs at once, you can create a script similar to the `main.py` example included in the repository.
+| Option | Description | Default |
+|--------|-------------|---------|
+| `--output_dir` | Output directory | `output` |
+| `--create_lrc` | Create LRC file | Off |
+| `--embed_lyrics` | Embed in audio | Off |
+| `--artist` | Artist name | Unknown Artist |
+| `--title` | Song title | Filename |
+| `--album` | Album name | Unknown Album |
+| `--separator_model` | Demucs model | htdemucs |
+
+## Output Format
+
+### LRC File
+```
+[ar:Artist Name]
+[ti:Song Title]  
+[al:Album Name]
+[by:LyricNinja]
+
+[00:18.45]First line of lyrics
+[00:21.32]Second line of lyrics
+```
+
+### Embedded Lyrics
+- **MP3**: ID3 USLT tag
+- **M4A/MP4**: `©lyr` atom
+
+## Project Structure
+
+```
+lyric_ninja/
+├── __init__.py    # Exports LyricAligner
+├── aligner.py     # Core alignment logic
+└── cli.py         # Command-line interface
+```
+
+## Requirements
+
+- `torch` / `torchaudio` - Neural network models
+- `demucs` - Vocal separation
+- `numba` - Fast alignment
+- `mutagen` - Audio metadata
+- `scipy` - Math functions
+
+## Hardware
+
+| Device | Vocal Separation | Speech Recognition |
+|--------|------------------|-------------------|
+| NVIDIA GPU | CUDA | CUDA |
+| Apple Silicon | MPS | CPU |
+| CPU | CPU | CPU |
+
+## Troubleshooting
+
+**Empty output?**
+- Check lyrics contain letters (A-Z)
+- Ensure audio has clear vocals
+
+**Slow first run?**
+- Normal - Numba compiles on first use (~5 seconds)
+
+**Out of memory?**
+- Demucs needs ~4GB RAM
+- Process one song at a time
+
+## Development
+
+```bash
+git clone https://github.com/DeepNeuralDog/lyric_ninja.git
+cd lyric_ninja
+uv sync  # or: pip install -e ".[dev]"
+
+# Run tests
+pytest
+
+# Lint
+ruff check .
+```
+
+## License
+
+MIT

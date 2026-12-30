@@ -1,24 +1,26 @@
 """
-Lyric Ninja - A Python library for automatic lyric-to-audio alignment using machine learning.
+Lyric Ninja - Automatic lyric-to-audio alignment.
 
-This library provides tools to automatically align lyrics with audio files using
-speech recognition and machine learning models. It supports various audio formats
-and can generate synchronized lyrics in LRC format.
+This library aligns lyrics to audio using machine learning.
+It separates vocals, runs speech recognition, and uses dynamic
+programming to find the best alignment.
+
+Quick Start:
+    from lyric_ninja import LyricAligner
+
+    aligner = LyricAligner()
+    result = aligner.process_song(
+        audio_path="song.mp3",
+        lyrics_path="lyrics.txt",
+        create_lrc=True,
+    )
+
+    print(result["lrc_file"])
 """
 
 __version__ = "0.1.0"
 __author__ = "Md. Hasibul Hasan"
-__email__ = "md.hasibul.hasan.codel@gmail.com"
-__license__ = "MIT"
 
-from .lyric_aligner.aligner import LyricAligner
-from .converter.coreml_converter import Wav2Vec2Wrapper, convert_to_coreml, HuBERTWrapper
+from .aligner import LyricAligner
 
-__all__ = [
-    "LyricAligner",
-    "Wav2Vec2Wrapper", 
-    "convert_to_coreml",
-    "HuBERTWrapper",
-    "__version__",
-    "MMSFAWrapper"
-]
+__all__ = ["LyricAligner"]
