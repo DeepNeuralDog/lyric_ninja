@@ -146,7 +146,7 @@ Normal - Numba compiles the alignment functions (~5 seconds).
 
 ```bash
 # Install
-uv sync
+uv sync --extra dev
 # or
 pip install -e ".[dev]"
 

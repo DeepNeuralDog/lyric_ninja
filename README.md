@@ -106,6 +106,7 @@ lyric_ninja/
 - `demucs` - Vocal separation
 - `numba` - Fast alignment
 - `mutagen` - Audio metadata
+- `soundfile` - Audio I/O backend for torchaudio
 - `scipy` - Math functions
 
 ## Hardware
@@ -134,7 +135,7 @@ lyric_ninja/
 ```bash
 git clone https://github.com/DeepNeuralDog/lyric_ninja.git
 cd lyric_ninja
-uv sync  # or: pip install -e ".[dev]"
+uv sync --extra dev  # or: pip install -e ".[dev]"
 
 # Run tests
 pytest
